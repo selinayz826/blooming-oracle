@@ -30,7 +30,7 @@ Select, Bloom and Shape each open with a gesture card that shows the move as an 
 - **Select:** move both hands left and right to point at one of five flower species (a pointer under the flowers follows the hands), then keep still for 2 seconds.
 - **Bloom:** a seed sprouts into a stem and bud between the visitor's hands. Pulling the hands apart opens the petals one by one, with a rising note for each step. Holding them wide for 2 seconds finishes the bloom.
 - **Shape:** the flower stays between the hands.
-  - slide left and right to move through the whole color wheel
+  - move both hands left or right to pick one of 8 colors (warm on the left, cool on the right), using only the middle of the camera so every color is easy to reach
   - tilt the line between the hands to bend the stem
   - move the hands wider or closer to change the size
   - curl the fingers for thin, pointed petals; open them for wide, round petals

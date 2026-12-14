@@ -78,8 +78,8 @@ const INTROS = {
   SHAPE: {
     step: "STEP 3 OF 3",
     title: "Give it a personality",
-    hands: "Slide to change its color, tilt to bend it, widen to grow it, curl or open your fingers to reshape the petals. Then stay still: calm hands draw petals to your flower.",
-    mouse: "Move the mouse to change color and bend. Move slowly to draw petals in, then click."
+    hands: "Move both hands left or right to pick a color, tilt to bend it, widen to grow it, curl or open your fingers to reshape the petals. Then stay still: calm hands draw petals to your flower.",
+    mouse: "Move the mouse left or right to pick a color, up or down to bend. Move slowly to draw petals in, then click."
   }
 };
 
@@ -101,6 +101,19 @@ const PALETTES = [
   { petal: "#2C69C9", petal2: "#C8B8F4", center: "#F28BC5", stem: "#F0442F" }
 ];
 
+// The colors a visitor can pick in Shape, in rainbow order from left to right.
+const COLOR_SWATCHES = [
+  { name: "Coral", hue: 6 },
+  { name: "Apricot", hue: 28 },
+  { name: "Sunshine", hue: 48 },
+  { name: "Mint", hue: 150 },
+  { name: "Sky", hue: 198 },
+  { name: "Blue", hue: 224 },
+  { name: "Lilac", hue: 266 },
+  { name: "Rose", hue: 326 }
+];
+let colorPointer = null; // where the hands are along the color row in Shape (0..1), or null
+
 // Turn a hue (0-360), saturation and lightness (0-100) into a hex color.
 function hslHex(h, s, l) {
   h = ((h % 360) + 360) % 360;
@@ -121,7 +134,7 @@ function paletteFor(data) {
   const greenish = h > 75 && h < 175;
   return {
     petal: hslHex(h, 80, 60),
-    petal2: hslHex(h + 28, 88, 78),
+    petal2: hslHex(h + 12, 85, 80), // a lighter shade of the same color, so the flower reads as one color
     center: hslHex(h + 160, 75, 64),
     stem: greenish ? "#2C69C9" : "#238B57", // a blue stem when the petals are green
     deep: hslHex(h, 70, 38), // for text on the postcard
@@ -414,7 +427,7 @@ function startNewFlower() {
   flower = {
     species: 0,
     palette: floor(random(PALETTES.length)),
-    hue: random(360),
+    colorIndex: floor(random(COLOR_SWATCHES.length)),
     petalShape: 0.55, // 0 = thin pointed petals, 1 = wide round petals (fingers in Shape)
     open: 0.1,
     lean: random(-0.08, 0.08),
@@ -424,6 +437,8 @@ function startNewFlower() {
     seed: random(1000),
     message: ""
   };
+  flower.hue = COLOR_SWATCHES[flower.colorIndex].hue;
+  colorPointer = null;
   openAmount = 0.1;
   targetOpen = 0.1;
   paletteIndex = flower.palette;
@@ -604,8 +619,23 @@ function updateShape(dt) {
   }
 
   if (sample) {
-    // Sliding across the screen walks the whole color wheel.
-    flower.hue = lerp(flower.hue, sample.x * 360, 0.12);
+    // Color works like Select: moving both hands left or right picks one swatch from a row.
+    // Only the middle of the camera is used, so visitors don't have to walk across the room,
+    // and a small dead band keeps the color from flickering while they tilt or widen.
+    colorPointer = mouseMode ? sample.x : map(sample.x, 0.2, 0.8, 0, 0.999, true);
+    const n = COLOR_SWATCHES.length;
+    const current = flower.colorIndex ?? 0;
+    const cellLeft = current / n - 0.03;
+    const cellRight = (current + 1) / n + 0.03;
+    if (colorPointer < cellLeft || colorPointer > cellRight) {
+      flower.colorIndex = constrain(floor(colorPointer * n), 0, n - 1);
+      shapeActivity[0] = 1;
+      playNote(scaleNote(3 + flower.colorIndex), 0.25, 0.05, "sine");
+    }
+    // Ease toward the chosen hue along the short way round the color wheel.
+    const targetHue = COLOR_SWATCHES[flower.colorIndex ?? 0].hue;
+    const delta = ((targetHue - flower.hue + 540) % 360) - 180;
+    flower.hue = (flower.hue + delta * 0.15 + 360) % 360;
     paletteIndex = constrain(floor((flower.hue / 360) * PALETTES.length), 0, PALETTES.length - 1);
     flower.palette = paletteIndex;
     if (sample.fingers !== null) {
@@ -622,7 +652,7 @@ function updateShape(dt) {
       const dTilt = abs(sample.tilt - lastShapeSample.tilt);
       const dSpread = sample.spread !== null && lastShapeSample.spread !== null ? abs(sample.spread - lastShapeSample.spread) : 0;
       const dFingers = sample.fingers !== null && lastShapeSample.fingers !== null ? abs(sample.fingers - lastShapeSample.fingers) : 0;
-      const moves = [dx * 10, dTilt * 14, dSpread * 10, dFingers * 8];
+      const moves = [0, dTilt * 14, dSpread * 10, dFingers * 8];
       for (let k = 0; k < 4; k++) {
         shapeActivity[k] = max(shapeActivity[k] * 0.94, min(1, moves[k]));
       }
@@ -634,6 +664,7 @@ function updateShape(dt) {
   } else {
     calm = lerp(calm, 0, 0.05);
     lastShapeSample = null;
+    colorPointer = null;
   }
   shapeActivity[4] *= 0.96;
 
@@ -1337,7 +1368,7 @@ function drawShapeScreen() {
 
   // One row per control, highlighted while that control is changing.
   const rows = [
-    { name: "Color", how: mouseMode ? "move left / right" : "slide left / right", value: flower.hue / 360, hue: true },
+    { name: "Color", how: "left/right · " + COLOR_SWATCHES[flower.colorIndex ?? 0].name, hue: true },
     { name: "Bend", how: mouseMode ? "move up / down" : "tilt your hands", value: map(flower.lean, -0.3, 0.3, 0, 1, true), centered: true },
     { name: "Size", how: mouseMode ? "—" : "hands wider / closer", value: map(flower.size, 0.82, 1.22, 0, 1, true) },
     { name: "Shape", how: mouseMode ? "—" : "curl / open fingers", value: flower.petalShape },
@@ -1396,18 +1427,28 @@ function drawShapeRow(layout, y, row, activity) {
   const bx = x0 + 210;
   const bw = 130;
   if (row.hue) {
-    // A rainbow track with the current color as a big dot.
-    strokeWeight(6);
-    strokeCap(ROUND);
-    for (let i = 0; i < 26; i++) {
-      stroke(hslHex((i / 26) * 360, 80, 62));
-      line(bx + (i / 26) * bw, y, bx + ((i + 1) / 26) * bw, y);
-    }
+    // A row of color swatches, like the flower row in Select.
+    // The chosen one is big with a white ring; a small caret shows where the hands are now.
+    const n = COLOR_SWATCHES.length;
+    const chosen = flower.colorIndex ?? 0;
     noStroke();
-    fill(255);
-    circle(bx + row.value * bw, y, 22);
-    fill(paletteFor(flower).petal);
-    circle(bx + row.value * bw, y, 16);
+    for (let i = 0; i < n; i++) {
+      const sx = bx + ((i + 0.5) / n) * bw;
+      if (i === chosen) {
+        fill(255);
+        circle(sx, y, 22);
+        fill(hslHex(COLOR_SWATCHES[i].hue, 80, 60));
+        circle(sx, y, 16);
+      } else {
+        fill(hslHex(COLOR_SWATCHES[i].hue, 80, 60));
+        circle(sx, y, 10);
+      }
+    }
+    if (colorPointer !== null) {
+      const px = bx + constrain(colorPointer, 0, 1) * bw;
+      fill(COLORS.ink);
+      triangle(px - 4, y + 18, px + 4, y + 18, px, y + 13);
+    }
     return;
   }
   stroke("#E2D9D3");
@@ -1527,7 +1568,7 @@ function drawGestureAnimation(stage, cx, cy, s) {
     textSize(12);
     fill(COLORS.pink);
     textAlign(CENTER, TOP);
-    text("SLIDE · TILT · WIDEN · FINGERS · THEN STAY STILL", cx, cy + 52 * s);
+    text("LEFT/RIGHT · TILT · WIDEN · FINGERS · THEN STAY STILL", cx, cy + 52 * s);
     textStyle(NORMAL);
   }
 }
